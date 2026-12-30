@@ -246,18 +246,6 @@ input[type='search']:focus {
   width: auto;
 }
 
-.topbar__brand span {
-  padding: 4px 0 0 14px;
-  border-left: 1px solid rgba(255, 255, 255, 0.25);
-  font-family: var(--f-display);
-  font-size: 24px;
-  font-weight: 400;
-  letter-spacing: 0.04em;
-  line-height: 1.1;
-  color: var(--green-500);
-  white-space: nowrap;
-}
-
 .topbar__user {
   display: flex;
   align-items: center;

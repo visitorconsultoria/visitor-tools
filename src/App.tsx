@@ -828,7 +828,6 @@ function App() {
         <div className="topbar__row">
           <button type="button" className="topbar__brand" onClick={() => setCurrentPage('home')} aria-label="Visitor Tools, início">
             <img src={topbarLogo} alt="Visitor Consultoria" />
-            <span>Visitor Tools</span>
           </button>
           <div className="topbar__user">
             <span className="topbar__hello">Olá, {currentUserName}</span>

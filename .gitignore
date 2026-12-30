@@ -25,3 +25,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Backups e carga com dados financeiros (nunca versionar)
+backup/

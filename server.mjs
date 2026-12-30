@@ -8,6 +8,10 @@ import XLSX from 'xlsx'
 import { ASSIGNABLE_MENU_KEYS, getEffectiveMenus, isVisitorUsername, normalizeMenuPermissions } from './src/lib/menuConfig.mjs'
 import { RUBRICA_RULE_FIELD_DEFINITIONS } from './src/lib/rubricaRuleConfig.mjs'
 import { invoiceRepassesOperation } from './lib/faturamentoRepasses.mjs'
+import { ErroFaturamento, registrarFaturamentoMensal } from './lib/faturamentoMensal.mjs'
+import { criarAutenticacao, ErroLogin, segredoDoToken } from './lib/authToken.mjs'
+import { conferirSenha, protegerSenha, protegerSenhasEmTexto } from './lib/senhas.mjs'
+import { carteiraPara, exigirMenu, menusDoUsuario, recursosPara } from './lib/permissoesRotas.mjs'
 
 dotenv.config()
 
@@ -206,7 +210,8 @@ function normalizeUserRow(row) {
     username,
     displayName: String(row.display_name ?? ''),
     isActive: Boolean(row.is_active),
-    allowedMenus: getEffectiveMenus(username, row.allowed_menus, MENU_KEYS),
+    // como foi salvo: a tela é que completa grupo e submenus. Completar aqui e lá daria todos os submenus.
+    allowedMenus: isVisitorAdminUser(username) ? [...MENU_KEYS] : normalizeMenuPermissions(row.allowed_menus, MENU_KEYS),
     centralServicosResourceScope: CENTRAL_SERVICOS_RESOURCE_SCOPES.includes(String(row.central_servicos_resource_scope ?? ''))
       ? String(row.central_servicos_resource_scope)
       : 'all',
@@ -259,7 +264,7 @@ async function authenticateUser(username, password) {
     throw new Error(error.message)
   }
 
-  if (!row || String(row.password || '') !== normalizedPassword) {
+  if (!row || !(await conferirSenha(normalizedPassword, row.password))) {
     throw new Error('Usuario ou senha invalidos.')
   }
 
@@ -272,7 +277,7 @@ async function authenticateUser(username, password) {
     user.allowedMenus = Array.from(new Set([...MENU_KEYS, 'user-admin']))
   }
 
-  return user
+  return { user, senhaGuardada: String(row.password) }
 }
 
 async function listUsers() {
@@ -296,7 +301,7 @@ async function createUser(payload) {
   const { client, usersTable } = getSupabaseClient()
   const insertPayload = {
     username: parsed.username,
-    password: parsed.password,
+    password: await protegerSenha(parsed.password),
     display_name: parsed.displayName,
     is_active: parsed.isActive,
     allowed_menus: isVisitorAdminUser(parsed.username) ? MENU_KEYS : parsed.allowedMenus,
@@ -337,7 +342,7 @@ async function updateUser(id, payload) {
 
     const { data: visitorRow, error: visitorError } = await client
       .from(usersTable)
-      .update({ password })
+      .update({ password: await protegerSenha(password) })
       .eq('id', id)
       .select('id, username, display_name, is_active, allowed_menus, central_servicos_resource_scope')
       .single()
@@ -361,7 +366,7 @@ async function updateUser(id, payload) {
   }
 
   if (parsed.password) {
-    updatePayload.password = parsed.password
+    updatePayload.password = await protegerSenha(parsed.password)
   }
 
   console.log('[updateUser] id:', id, 'allowed_menus a salvar:', updatePayload.allowed_menus)
@@ -423,7 +428,7 @@ async function changeUserPassword(username, currentPassword, newPassword) {
     throw new Error('Usuario nao encontrado.')
   }
 
-  if (String(row.password || '') !== normalizedCurrentPassword) {
+  if (!(await conferirSenha(normalizedCurrentPassword, row.password))) {
     throw new Error('Senha atual incorreta.')
   }
 
@@ -431,16 +436,17 @@ async function changeUserPassword(username, currentPassword, newPassword) {
     throw new Error('Usuario inativo. Contate o administrador.')
   }
 
+  const senhaGuardada = await protegerSenha(normalizedNewPassword)
   const { error: updateError } = await client
     .from(usersTable)
-    .update({ password: normalizedNewPassword })
+    .update({ password: senhaGuardada })
     .eq('id', row.id)
 
   if (updateError) {
     throw new Error(updateError.message)
   }
 
-  return { ok: true }
+  return senhaGuardada
 }
 
 function normalizeDateInput(value) {
@@ -3209,8 +3215,6 @@ Regras:
 - alertas com no maximo 8 itens.
 - planoAcao com no maximo 8 passos.`
 
-app.use(express.json({ limit: '40mb' }))
-
 app.use((req, res, next) => {
   const requestOrigin = String(req.headers.origin || '')
   const allowedOrigin = getCorsOrigin(requestOrigin)
@@ -3219,7 +3223,8 @@ app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', allowedOrigin)
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS')
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-admin-user, x-user, x-user-display')
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-admin-user, x-user, x-user-display')
+  res.setHeader('Access-Control-Expose-Headers', 'x-auth-token, x-auth-expired')
 
   if (req.method === 'OPTIONS') {
     return res.sendStatus(204)
@@ -3227,6 +3232,32 @@ app.use((req, res, next) => {
 
   return next()
 })
+
+const autenticacao = criarAutenticacao({
+  obterSegredo: () => segredoDoToken(process.env),
+  async buscarUsuario(username) {
+    const { client, usersTable } = getSupabaseClient()
+    const { data: row, error } = await client
+      .from(usersTable)
+      .select('username, password, display_name, is_active, allowed_menus')
+      .eq('username', username)
+      .maybeSingle()
+    if (error) throw new Error(error.message)
+    return row && {
+      username: String(row.username ?? ''),
+      displayName: String(row.display_name ?? ''),
+      password: String(row.password ?? ''),
+      isActive: Boolean(row.is_active),
+      menus: menusDoUsuario(row.username, row.allowed_menus),
+    }
+  },
+})
+
+// Todas as rotas abaixo exigem o token de login, menos /api/health e /api/auth/login.
+// Fica antes da leitura do corpo: quem não entrou não consegue nem enviar arquivos.
+app.use(autenticacao.exigirLogin)
+app.use(exigirMenu)
+app.use(express.json({ limit: '40mb' }))
 
 app.get('/api/health', (_req, res) => {
   const configured = Boolean(process.env.GITHUB_MODELS_TOKEN)
@@ -3303,13 +3334,23 @@ app.delete('/api/daily-activities/:id', async (req, res) => {
 
 app.post('/api/auth/login', async (req, res) => {
   try {
-    const username = String(req.body?.username || '').trim()
+    const username = String(req.body?.username || '').trim().toLowerCase()
     const password = String(req.body?.password || '')
-    const user = await authenticateUser(username, password)
-    return res.json({ ok: true, user })
+    autenticacao.limite.conferir(username)
+    let acesso
+    try {
+      acesso = await authenticateUser(username, password)
+    } catch (error) {
+      if (/invalidos/i.test(error instanceof Error ? error.message : '')) autenticacao.limite.falhou(username)
+      throw error
+    }
+    autenticacao.limite.acertou(username)
+    autenticacao.esquecer()
+    res.set('Cache-Control', 'no-store')
+    return res.json({ ok: true, user: acesso.user, token: autenticacao.emitir(acesso.user.username, acesso.senhaGuardada) })
   } catch (error) {
     const detail = error instanceof Error ? error.message : 'erro inesperado'
-    return res.status(401).json({ error: detail })
+    return res.status(error instanceof ErroLogin ? error.status : 401).json({ error: detail })
   }
 })
 
@@ -3375,7 +3416,10 @@ app.post('/api/auth/change-password', async (req, res) => {
       return res.status(400).json({ error: 'Nova senha e confirmacao nao conferem.' })
     }
 
-    await changeUserPassword(username, currentPassword, newPassword)
+    const senhaGuardada = await changeUserPassword(username, currentPassword, newPassword)
+    // a senha nova invalida todas as sessões abertas; esta continua com um token novo
+    autenticacao.esquecer()
+    res.set('x-auth-token', autenticacao.emitir(username, senhaGuardada))
     return res.json({ ok: true, message: 'Senha alterada com sucesso.' })
   } catch (error) {
     const detail = error instanceof Error ? error.message : 'erro inesperado'
@@ -3400,6 +3444,7 @@ app.post('/api/users', async (req, res) => {
   try {
     assertVisitorAdmin(req)
     const item = await createUser(req.body || {})
+    autenticacao.esquecer()
     return res.status(201).json({ ok: true, item })
   } catch (error) {
     const detail = error instanceof Error ? error.message : 'erro inesperado'
@@ -3417,6 +3462,7 @@ app.put('/api/users/:id', async (req, res) => {
     }
 
     const item = await updateUser(id, req.body || {})
+    autenticacao.esquecer()
     return res.json({ ok: true, item })
   } catch (error) {
     const detail = error instanceof Error ? error.message : 'erro inesperado'
@@ -3573,9 +3619,9 @@ app.delete('/api/projeto-dev/projects/:id/items/:itemId', async (req, res) => {
   }
 })
 
-app.get('/api/central-servicos/recursos', async (_req, res) => {
+app.get('/api/central-servicos/recursos', async (req, res) => {
   try {
-    const items = await listCentralServicosRecursos()
+    const items = recursosPara(req.usuario, await listCentralServicosRecursos())
     return res.json({ items })
   } catch (error) {
     const detail = error instanceof Error ? error.message : 'erro inesperado'
@@ -4454,7 +4500,7 @@ app.delete('/api/central-servicos/controles-horas/:id', async (req, res) => {
 app.get('/api/customer-hub/bootstrap', async (req, res) => {
   try {
     const scope = getSessionUserFromRequest(req)
-    const data = await getCustomerHubBootstrap(scope)
+    const data = carteiraPara(req.usuario, await getCustomerHubBootstrap(scope))
     return res.json(data)
   } catch (error) {
     const detail = error instanceof Error ? error.message : 'erro inesperado'
@@ -7675,8 +7721,52 @@ app.patch('/api/propostas/:id/flags', async (req, res) => {
   }
 })
 
+// ── Faturamento Visitor ──────────────────────────────────────────────────────
+
+async function autorizarFaturamentoMensal(req) {
+  let username = ''
+  try {
+    ({ username } = getSessionUserFromRequest(req))
+  } catch {
+    throw new ErroFaturamento(401, 'Usuario de sessao nao informado.')
+  }
+  if (isVisitorAdminUser(username)) return username
+
+  const { client, usersTable } = getSupabaseClient()
+  const { data: row, error } = await client
+    .from(usersTable)
+    .select('is_active, allowed_menus')
+    .eq('username', username)
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  if (!row?.is_active || !getEffectiveMenus(username, row.allowed_menus, MENU_KEYS).includes('faturamento-visitor')) {
+    throw new ErroFaturamento(403, 'Seu usuário não tem acesso ao Faturamento Visitor.')
+  }
+  return username
+}
+
+registrarFaturamentoMensal(app, {
+  getClient: () => getSupabaseClient().client,
+  autorizar: autorizarFaturamentoMensal,
+})
+
 // ─────────────────────────────────────────────────────────────────────────────
 
 app.listen(port, () => {
   console.log(`API de ranking rodando em http://localhost:${port}`)
+
+  // Só na API publicada: uma API local usa o mesmo banco, e converter antes da publicação
+  // impediria o login na versão antiga, que ainda compara a senha em texto.
+  if (process.env.RENDER === 'true' || process.env.AUTH_PROTEGER_SENHAS === 'true') {
+    Promise.resolve()
+      .then(() => {
+        const { client, usersTable } = getSupabaseClient()
+        return protegerSenhasEmTexto(client, usersTable)
+      })
+      .then((total) => {
+        autenticacao.esquecer()
+        if (total) console.log(`[senhas] ${total} senha(s) em texto convertida(s).`)
+      })
+      .catch((error) => console.error('[senhas] nao foi possivel converter agora:', error instanceof Error ? error.message : error))
+  }
 })

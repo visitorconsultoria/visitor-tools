@@ -1,11 +1,14 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import './App.css'
-import visitorLogo from './assets/vistor_logo_verde2.png'
-import sidebarMascot from './assets/sidebar-mascot.png'
+import visitorLogo from './assets/visitor-logo-escura.png'
+import topbarLogo from './assets/visitor-logo-topo.png'
+import mascoteInicio from './assets/mascote-inicio.png'
 import { apiUrl } from './lib/api'
+import { getAuthToken, SESSAO_EXPIRADA, setAuthToken } from './lib/authSession'
 import type { CustomerHubPage } from './components/CustomerHubTool'
 import type { CentralServicosPage } from './components/CentralServicosTool'
-import { ALL_MENU_KEYS, getEffectiveMenus } from './lib/menuConfig'
+import type { FaturamentoPage } from './faturamento/faturamentoApp.mjs'
+import { ALL_MENU_KEYS, getEffectiveMenus, isVisitorUsername, normalizeMenuPermissions } from './lib/menuConfig'
 import type { AllowedMenu } from './types'
 
 const XmlToExcelTool = lazy(() => import('./components/XmlToExcelTool'))
@@ -19,6 +22,7 @@ const DigteDemandsTool = lazy(() => import('./components/DigteDemandsTool'))
 const ChangePasswordTool = lazy(() => import('./components/ChangePasswordTool'))
 const CustomerHubTool = lazy(() => import('./components/CustomerHubTool'))
 const CentralServicosTool = lazy(() => import('./components/CentralServicosTool'))
+const FaturamentoVisitorTool = lazy(() => import('./components/FaturamentoVisitorTool'))
 const TicketHubTool = lazy(() => import('./components/TicketHubTool'))
 const PropostaComercialTool = lazy(() => import('./components/PropostaComercialTool'))
 const RubricasValidationTool = lazy(() => import('./components/RubricasValidationTool'))
@@ -60,7 +64,7 @@ type RubricaCatalogPageKey =
 
 type MenuPage = 'home' | AllowedMenu
 
-type SidebarSubmenuSection = 'xml-excel' | 'customer-hub' | 'central-servicos' | 'ticket-hub' | 'rubricas-validacao' | 'rubricas-cadastros'
+type SidebarSubmenuSection = 'xml-excel' | 'rubricas-validacao' | 'rubricas-cadastros'
 
 type UserSession = {
   username: string
@@ -92,6 +96,22 @@ const CENTRAL_SERVICOS_PAGES: Array<{ id: CentralServicosPage; label: string }> 
   { id: 'faturamento', label: 'Faturamento' },
   { id: 'pagamentos', label: 'Pagamentos' },
   { id: 'controle-horas', label: 'Controle de Banco de Horas' },
+]
+
+const FATURAMENTO_PAGES: Array<{ id: FaturamentoPage; label: string }> = [
+  { id: 'historico', label: 'Histórico' },
+  { id: 'editor', label: 'Novo relatório' },
+  { id: 'faturar', label: 'Faturamento' },
+  { id: 'repasses', label: 'Repasses' },
+  { id: 'fechamentos', label: 'Fechamentos' },
+  { id: 'clientes', label: 'Clientes' },
+  { id: 'modelos', label: 'Modelos' },
+]
+
+const TICKET_HUB_PAGES: Array<{ id: 'todos' | 'abertos' | 'admin'; label: string }> = [
+  { id: 'todos', label: 'Todos' },
+  { id: 'abertos', label: 'Abertos' },
+  { id: 'admin', label: 'Administração' },
 ]
 
 const CUSTOMER_HUB_PERMISSION_PREFIX = 'customer-hub-'
@@ -132,7 +152,8 @@ type SidebarIconName =
   | 'daily-activities'
   | 'digte-demands'
   | 'customer-hub'
-    | 'central-servicos'
+  | 'central-servicos'
+  | 'faturamento-visitor'
   | 'ticket-hub'
   | 'propostas'
   | 'rubricas-validacao'
@@ -167,6 +188,8 @@ function SidebarIcon({ name }: { name: SidebarIconName }) {
       return <path d="M17 20h5v-2a3 3 0 0 0-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857m0 0a5.002 5.002 0 0 1 9.288 0M15 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm6 3a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM7 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0z" />
     case 'central-servicos':
       return <path d="M4 7h16v10H4V7zm2 2v6h12V9H6zm3 9h6v2H9v-2zM8 4h8v2H8V4z" />
+    case 'faturamento-visitor':
+      return <path d="M6 2.5h12v19l-3-2-3 2-3-2-3 2v-19zM9 7.5h6M9 11.5h6M9 15.5h3" />
     case 'ticket-hub':
       return <path d="M7 9h10m-10 5h10m2-12H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm0 0V3a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v2h14z" />
     case 'propostas':
@@ -211,14 +234,18 @@ function getUserAllowedMenus(username: string, input: unknown): AllowedMenu[] {
 }
 
 function parseStoredSession(raw: string | null): UserSession | null {
-  if (!raw) return null
+  // sessões abertas antes do login com token precisam entrar de novo
+  if (!raw || !getAuthToken()) return null
 
   try {
     const parsed = JSON.parse(raw) as Partial<UserSession>
     const username = String(parsed.username ?? '').trim().toLowerCase()
     if (!username) return null
 
-    const allowedMenus = getUserAllowedMenus(username, parsed.allowedMenus)
+    // já foi completado no login; completar de novo daria todos os submenus do grupo
+    const allowedMenus = isVisitorUsername(username)
+      ? getUserAllowedMenus(username, parsed.allowedMenus)
+      : normalizeMenuPermissions(parsed.allowedMenus, ALL_MENU_KEYS) as AllowedMenu[]
 
     return {
       username,
@@ -395,6 +422,9 @@ function App() {
   const [customerHubPage, setCustomerHubPage] = useState<CustomerHubPage>('dashboard')
   const [centralServicosPage, setCentralServicosPage] = useState<CentralServicosPage>('dashboard')
   const [ticketHubPage, setTicketHubPage] = useState<'todos' | 'abertos' | 'admin'>('todos')
+  const [faturamentoPage, setFaturamentoPage] = useState<FaturamentoPage>('historico')
+  const [faturamentoNavegacao, setFaturamentoNavegacao] = useState(0)
+  const [faturamentoAberto, setFaturamentoAberto] = useState(false)
   const [openSidebarSubmenu, setOpenSidebarSubmenu] = useState<SidebarSubmenuSection | null>(null)
   const sourceMenuRef = useRef<HTMLDivElement | null>(null)
 
@@ -653,11 +683,14 @@ function App() {
         throw new Error(detail)
       }
 
-      const data = await response.json() as { user?: Partial<UserSession> }
+      const data = await response.json() as { user?: Partial<UserSession>; token?: string }
       const user = data.user
       const username = String(user?.username ?? '').trim().toLowerCase()
       if (!username) {
         throw new Error('Resposta de autenticacao invalida.')
+      }
+      if (!data.token) {
+        throw new Error('A API publicada ainda nao tem o login com token. Atualize a API e tente de novo.')
       }
 
       const allowedMenus = getUserAllowedMenus(username, user?.allowedMenus)
@@ -669,6 +702,7 @@ function App() {
         centralServicosResourceScope: user?.centralServicosResourceScope === 'self' ? 'self' : 'all',
       }
 
+      setAuthToken(data.token)
       localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session))
       setCurrentUser(session)
       setIsAuthenticated(true)
@@ -681,7 +715,8 @@ function App() {
     }
   }
 
-  const handleLogout = () => {
+  const encerrarSessao = () => {
+    setAuthToken('')
     localStorage.removeItem(AUTH_STORAGE_KEY)
     setCurrentUser(null)
     setIsAuthenticated(false)
@@ -689,7 +724,58 @@ function App() {
     setLoginPassword('')
     setLoginError(null)
     setCurrentPage('home')
+    setFaturamentoAberto(false)
+    setFaturamentoPage('historico')
   }
+
+  const handleLogout = () => encerrarSessao()
+
+  useEffect(() => {
+    const aoExpirar = () => {
+      encerrarSessao()
+      setLoginError('Sua sessão terminou. Entre novamente para continuar.')
+    }
+    // outra aba saiu ou entrou com outro usuário: esta não pode seguir com a identidade antiga
+    const aoMudarOutraAba = (event: StorageEvent) => {
+      if (event.key !== AUTH_STORAGE_KEY && event.key !== null) return
+      const outro = parseStoredSession(localStorage.getItem(AUTH_STORAGE_KEY))
+      if (outro?.username !== currentUser?.username) window.location.reload()
+    }
+    window.addEventListener(SESSAO_EXPIRADA, aoExpirar)
+    window.addEventListener('storage', aoMudarOutraAba)
+    return () => {
+      window.removeEventListener(SESSAO_EXPIRADA, aoExpirar)
+      window.removeEventListener('storage', aoMudarOutraAba)
+    }
+  }, [currentUser?.username])
+
+  const abrirFaturamento = (page?: FaturamentoPage) => {
+    setFaturamentoAberto(true)
+    if (page) {
+      setFaturamentoPage(page)
+      setFaturamentoNavegacao((value) => value + 1)
+    }
+    setCurrentPage('faturamento-visitor')
+    setShowSourceMenu(false)
+  }
+
+  // Telas do módulo aberto: aparecem na barra do topo.
+  const moduleTabs: Array<{ id: string; label: string; active: boolean; open: () => void }> =
+    currentPage === 'customer-hub'
+      ? CUSTOMER_HUB_PAGES
+          .filter((page) => canAccessPage(getSubmenuPermission(CUSTOMER_HUB_PERMISSION_PREFIX, page.id), currentUser))
+          .map((page) => ({ ...page, active: page.id === customerHubPage, open: () => setCustomerHubPage(page.id) }))
+      : currentPage === 'central-servicos'
+        ? CENTRAL_SERVICOS_PAGES
+            .filter((page) => canAccessPage(getSubmenuPermission(CENTRAL_SERVICOS_PERMISSION_PREFIX, page.id), currentUser))
+            .map((page) => ({ ...page, active: page.id === centralServicosPage, open: () => setCentralServicosPage(page.id) }))
+        : currentPage === 'ticket-hub'
+          ? TICKET_HUB_PAGES
+              .filter((page) => page.id !== 'admin' || currentUser?.username === 'visitor')
+              .map((page) => ({ ...page, active: page.id === ticketHubPage, open: () => setTicketHubPage(page.id) }))
+          : currentPage === 'faturamento-visitor'
+            ? FATURAMENTO_PAGES.map((page) => ({ ...page, active: page.id === faturamentoPage, open: () => abrirFaturamento(page.id) }))
+            : []
 
   if (!isAuthenticated) {
     return (
@@ -737,14 +823,36 @@ function App() {
   }
 
   return (
-    <div className="layout">
-      <aside className="sidebar">
-        <div className="sidebar__header">
-          <div className="sidebar__brand">
-            <img src={sidebarMascot} alt="Mascote Visitor Tools" className="sidebar__logo sidebar__logo--mascot" />
+    <div className={`layout${moduleTabs.length ? ' layout--tabs' : ''}`}>
+      <header className="topbar">
+        <div className="topbar__row">
+          <button type="button" className="topbar__brand" onClick={() => setCurrentPage('home')} aria-label="Visitor Tools, início">
+            <img src={topbarLogo} alt="Visitor Consultoria" />
+            <span>Visitor Tools</span>
+          </button>
+          <div className="topbar__user">
+            <span className="topbar__hello">Olá, {currentUserName}</span>
+            <button type="button" className="topbar__logout" onClick={handleLogout}>Sair</button>
           </div>
         </div>
-        <nav className="sidebar__nav">
+        {moduleTabs.length > 0 && (
+          <nav className="topbar__tabs" aria-label="Telas do módulo">
+            {moduleTabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                className="topbar__tab"
+                aria-current={tab.active ? 'page' : undefined}
+                onClick={tab.open}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </nav>
+        )}
+      </header>
+      <aside className="sidebar">
+        <nav className="sidebar__nav" aria-label="Módulos">
           <button
             type="button"
             className={`sidebar__link ${currentPage === 'home' ? 'sidebar__link--active' : ''}`}
@@ -955,14 +1063,11 @@ function App() {
               type="button"
               className={`sidebar__link ${currentPage === 'customer-hub' ? 'sidebar__link--active' : ''}`}
               onClick={() => {
-                setCurrentPage('customer-hub')
-                const isSamePage = currentPage === 'customer-hub'
-                const shouldCollapse = isSamePage && openSidebarSubmenu === 'customer-hub'
-                if (!isSamePage) {
+                if (currentPage !== 'customer-hub') {
                   const firstAllowedPage = CUSTOMER_HUB_PAGES.find((page) => canAccessPage(getSubmenuPermission(CUSTOMER_HUB_PERMISSION_PREFIX, page.id), currentUser))
                   if (firstAllowedPage) setCustomerHubPage(firstAllowedPage.id)
                 }
-                setOpenSidebarSubmenu(shouldCollapse ? null : 'customer-hub')
+                setCurrentPage('customer-hub')
                 setShowSourceMenu(false)
               }}
               aria-current={currentPage === 'customer-hub' ? 'page' : undefined}
@@ -975,41 +1080,16 @@ function App() {
               <span>Central de Clientes</span>
             </button>
           )}
-          {canAccessPage('customer-hub', currentUser) && currentPage === 'customer-hub' && openSidebarSubmenu === 'customer-hub' && (
-            <div className="sidebar__subnav" aria-label="Central de Clientes">
-              {CUSTOMER_HUB_PAGES.filter((page) => canAccessPage(getSubmenuPermission(CUSTOMER_HUB_PERMISSION_PREFIX, page.id), currentUser)).map((page) => (
-                <button
-                  key={page.id}
-                  type="button"
-                  className={`sidebar__sublink ${customerHubPage === page.id ? 'sidebar__sublink--active' : ''}`}
-                  onClick={() => {
-                    setCurrentPage('customer-hub')
-                    setCustomerHubPage(page.id)
-                    setOpenSidebarSubmenu('customer-hub')
-                    setShowSourceMenu(false)
-                  }}
-                  aria-current={customerHubPage === page.id ? 'page' : undefined}
-                >
-                  {page.label}
-                </button>
-              ))}
-            </div>
-          )}
           {canAccessPage('central-servicos', currentUser) && (
             <button
               type="button"
               className={`sidebar__link ${currentPage === 'central-servicos' ? 'sidebar__link--active' : ''}`}
               onClick={() => {
-                setCurrentPage('central-servicos')
-                const isSamePage = currentPage === 'central-servicos'
-                const shouldCollapse = isSamePage && openSidebarSubmenu === 'central-servicos'
-                if (!isSamePage) {
+                if (currentPage !== 'central-servicos') {
                   const firstAllowedPage = CENTRAL_SERVICOS_PAGES.find((page) => canAccessPage(getSubmenuPermission(CENTRAL_SERVICOS_PERMISSION_PREFIX, page.id), currentUser))
                   if (firstAllowedPage) setCentralServicosPage(firstAllowedPage.id)
-                  setOpenSidebarSubmenu('central-servicos')
-                } else {
-                  setOpenSidebarSubmenu(shouldCollapse ? null : 'central-servicos')
                 }
+                setCurrentPage('central-servicos')
                 setShowSourceMenu(false)
               }}
               aria-current={currentPage === 'central-servicos' ? 'page' : undefined}
@@ -1022,38 +1102,28 @@ function App() {
               <span>Central de Serviços</span>
             </button>
           )}
-          {canAccessPage('central-servicos', currentUser) && currentPage === 'central-servicos' && openSidebarSubmenu === 'central-servicos' && (
-            <div className="sidebar__subnav" aria-label="Central de Serviços">
-              {CENTRAL_SERVICOS_PAGES.filter((page) => canAccessPage(getSubmenuPermission(CENTRAL_SERVICOS_PERMISSION_PREFIX, page.id), currentUser)).map((page) => (
-                <button
-                  key={page.id}
-                  type="button"
-                  className={`sidebar__sublink ${page.id === centralServicosPage ? 'sidebar__sublink--active' : ''}`}
-                  onClick={() => {
-                    setCurrentPage('central-servicos')
-                    setCentralServicosPage(page.id)
-                    setOpenSidebarSubmenu('central-servicos')
-                    setShowSourceMenu(false)
-                  }}
-                  aria-current={centralServicosPage === page.id ? 'page' : undefined}
-                >
-                  {page.label}
-                </button>
-              ))}
-            </div>
+          {canAccessPage('faturamento-visitor', currentUser) && (
+            <button
+              type="button"
+              className={`sidebar__link ${currentPage === 'faturamento-visitor' ? 'sidebar__link--active' : ''}`}
+              onClick={() => abrirFaturamento()}
+              aria-current={currentPage === 'faturamento-visitor' ? 'page' : undefined}
+            >
+              <span className="sidebar__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <SidebarIcon name="faturamento-visitor" />
+                </svg>
+              </span>
+              <span>Faturamento Visitor</span>
+            </button>
           )}
           {canAccessPage('ticket-hub', currentUser) && (
             <button
               type="button"
               className={`sidebar__link ${currentPage === 'ticket-hub' ? 'sidebar__link--active' : ''}`}
               onClick={() => {
-                const isSamePage = currentPage === 'ticket-hub'
-                const shouldCollapse = isSamePage && openSidebarSubmenu === 'ticket-hub'
+                if (currentPage !== 'ticket-hub') setTicketHubPage('todos')
                 setCurrentPage('ticket-hub')
-                if (!isSamePage) {
-                  setTicketHubPage('todos')
-                }
-                setOpenSidebarSubmenu(shouldCollapse ? null : 'ticket-hub')
                 setShowSourceMenu(false)
               }}
               aria-current={currentPage === 'ticket-hub' ? 'page' : undefined}
@@ -1065,51 +1135,6 @@ function App() {
               </span>
               <span>Central de Chamados</span>
             </button>
-          )}
-          {canAccessPage('ticket-hub', currentUser) && currentPage === 'ticket-hub' && openSidebarSubmenu === 'ticket-hub' && (
-            <div className="sidebar__subnav" aria-label="Central de Chamados">
-              <button
-                type="button"
-                className={`sidebar__sublink ${ticketHubPage === 'todos' ? 'sidebar__sublink--active' : ''}`}
-                onClick={() => {
-                  setCurrentPage('ticket-hub')
-                  setTicketHubPage('todos')
-                  setOpenSidebarSubmenu('ticket-hub')
-                  setShowSourceMenu(false)
-                }}
-                aria-current={ticketHubPage === 'todos' ? 'page' : undefined}
-              >
-                Todos
-              </button>
-              <button
-                type="button"
-                className={`sidebar__sublink ${ticketHubPage === 'abertos' ? 'sidebar__sublink--active' : ''}`}
-                onClick={() => {
-                  setCurrentPage('ticket-hub')
-                  setTicketHubPage('abertos')
-                  setOpenSidebarSubmenu('ticket-hub')
-                  setShowSourceMenu(false)
-                }}
-                aria-current={ticketHubPage === 'abertos' ? 'page' : undefined}
-              >
-                Abertos
-              </button>
-              {currentUser?.username === 'visitor' && (
-              <button
-                type="button"
-                className={`sidebar__sublink ${ticketHubPage === 'admin' ? 'sidebar__sublink--active' : ''}`}
-                onClick={() => {
-                  setCurrentPage('ticket-hub')
-                  setTicketHubPage('admin')
-                  setOpenSidebarSubmenu('ticket-hub')
-                  setShowSourceMenu(false)
-                }}
-                aria-current={ticketHubPage === 'admin' ? 'page' : undefined}
-              >
-                Administração
-              </button>
-              )}
-            </div>
           )}
           {canAccessPage('propostas', currentUser) && (
             <button
@@ -1275,6 +1300,21 @@ function App() {
         )}
       </aside>
       <div className={`app app--${currentPage}`}>
+        {/* A rotina Faturamento Visitor tem títulos próprios e continua montada ao trocar de módulo, para não perder o que está sendo digitado. */}
+        {faturamentoAberto && currentUser && canAccessPage('faturamento-visitor', currentUser) && (
+          <div hidden={currentPage !== 'faturamento-visitor'}>
+            <Suspense fallback={toolFallback}>
+              <FaturamentoVisitorTool
+                page={faturamentoPage}
+                navegacao={faturamentoNavegacao}
+                onPageChange={setFaturamentoPage}
+                currentUsername={currentUser.username}
+              />
+            </Suspense>
+          </div>
+        )}
+        {currentPage !== 'faturamento-visitor' && (
+        <>
         <header className="app__header">
           <div>
             <h1>
@@ -1363,22 +1403,18 @@ function App() {
                     : 'Consolidação de múltiplos XMLs do eSocial em uma única planilha Excel'}
             </p>
           </div>
-          <div className="app__actions">
-            <span className="app__hello">Olá, {currentUserName}</span>
-            <button type="button" className="button-secondary" onClick={handleLogout}>
-              Sair
-            </button>
-          </div>
         </header>
 
         <div key={currentPage} className="page-transition">
         {currentPage === 'home' ? (
           <div className="home">
             <section className="card home-hero">
-              <h2>Visitor Tools</h2>
+              <img src={mascoteInicio} alt="" className="home-hero__mascot" />
+              <div>
+              <h2>O que vamos fazer hoje?</h2>
               <p>
                 Organize e execute tarefas de apoio para projetos da Visitor Consultoria em um
-                unico lugar.
+                único lugar.
               </p>
               <div className="home-actions">
                 {canAccessPage('process', currentUser) && (
@@ -1475,7 +1511,7 @@ function App() {
                   <button
                     type="button"
                     className="button-secondary"
-                    onClick={() => { setCurrentPage('central-servicos'); setCentralServicosPage('dashboard'); setOpenSidebarSubmenu('central-servicos') }}
+                    onClick={() => { setCurrentPage('central-servicos'); setCentralServicosPage('dashboard') }}
                   >
                     Abrir Central de Serviços
                   </button>
@@ -1505,9 +1541,24 @@ function App() {
                     Abrir Validação de Rubricas
                   </button>
                 )}
+                {canAccessPage('faturamento-visitor', currentUser) && (
+                  <button type="button" className="button-secondary" onClick={() => abrirFaturamento()}>
+                    Abrir Faturamento Visitor
+                  </button>
+                )}
+              </div>
               </div>
             </section>
             <div className="grid">
+              {canAccessPage('faturamento-visitor', currentUser) && (
+                <section className="card home-tool">
+                  <h3>Faturamento Visitor</h3>
+                  <p>Monte o relatório do mês, prepare a nota e o e-mail, controle repasses e feche a margem dos sócios.</p>
+                  <button type="button" className="button-secondary" onClick={() => abrirFaturamento()}>
+                    Acessar
+                  </button>
+                </section>
+              )}
               {canAccessPage('process', currentUser) && (
                 <section className="card home-tool">
                   <h3>Comparar Projeto</h3>
@@ -1658,7 +1709,7 @@ function App() {
                   <button
                     type="button"
                     className="button-secondary"
-                    onClick={() => { setCurrentPage('central-servicos'); setCentralServicosPage('dashboard'); setOpenSidebarSubmenu('central-servicos') }}
+                    onClick={() => { setCurrentPage('central-servicos'); setCentralServicosPage('dashboard') }}
                   >
                     Acessar
                   </button>
@@ -1944,7 +1995,6 @@ function App() {
                 onOpenStatusReport={() => {
                   setCurrentPage('customer-hub')
                   setCustomerHubPage('status-report')
-                  setOpenSidebarSubmenu('customer-hub')
                 }}
               />
             ) : currentPage === 'central-servicos' ? (
@@ -1981,6 +2031,8 @@ function App() {
           </Suspense>
         )}
         </div>
+        </>
+        )}
       </div>
     </div>
   )

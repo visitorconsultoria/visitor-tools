@@ -233,7 +233,24 @@ Regras:
 SUPABASE_USERS_TABLE=app_users
 ```
 
-3. Utilize o login inicial `visitor / Visitor@2026` e cadastre os demais usuarios pela nova rotina.
+3. Entre como `visitor`, com a senha definida no script acima, e cadastre os demais usuarios pela nova rotina.
+
+### Login com token
+
+- Toda rota da API exige `Authorization: Bearer <token>`, menos `GET /api/health` e `POST /api/auth/login`, que devolve o token.
+- A identidade vem so do token. Os cabecalhos `x-user`, `x-user-display` e `x-admin-user` enviados pelo cliente sao descartados e preenchidos pela API.
+- A sessao termina apos 12 horas sem uso ou 7 dias do login. Trocar a senha ou inativar o usuario encerra as sessoes dele.
+- Cada rota so atende quem tem o menu dela, conforme [lib/permissoesRotas.mjs](lib/permissoesRotas.mjs). Rota sem regra fica bloqueada (403).
+- As senhas sao guardadas com scrypt. Ao iniciar no Render, a API converte as que ainda estiverem em texto.
+  Depois disso, a versao anterior da API nao consegue mais validar logins. Antes de publicar, nao troque senhas pela API local.
+- Dez senhas erradas seguidas bloqueiam novas tentativas daquele usuario por 5 minutos.
+- `AUTH_TOKEN_SECRET` (32+ caracteres) e opcional; sem ela, a chave e derivada de `SUPABASE_SERVICE_ROLE_KEY`.
+- **Publicacao:** atualize a API e o site juntos. O site antigo nao funciona com a API nova, e todos precisam entrar de novo uma vez.
+
+O token protege a API, nao o banco. Execute [scripts/supabase-fechar-acesso-publico.sql](scripts/supabase-fechar-acesso-publico.sql)
+no SQL Editor para que a chave publica (anon) deixe de ler e gravar direto nas tabelas.
+
+Testes: `node --test tests/authToken.test.mjs tests/senhas.test.mjs tests/permissoesRotas.test.mjs`.
 
 ## Central de Chamados (TomTicket)
 
@@ -453,9 +470,8 @@ no SQL Editor do Supabase. Em novas instalacoes, execute-o apos
 A migracao pode ser repetida e exige o nome padrao `central_servicos_atendimentos`;
 a API utiliza `SUPABASE_SERVICE_ROLE_KEY` no backend. Inclusao/alteracao e historico
 sao gravados na mesma transacao: falhar o historico cancela a alteracao inteira.
-O usuario e recebido pelos headers de sessao existentes `x-user` e `x-user-display`,
-nao por campos do atendimento; integracoes que salvam atendimentos devem enviar
-esses headers. A listagem principal inclui todos os status; a selecao de atendimentos
+O usuario vem do token de login, nao de campos do atendimento; integracoes que salvam
+atendimentos devem fazer login e enviar `Authorization: Bearer <token>`. A listagem principal inclui todos os status; a selecao de atendimentos
 por recurso nos apontamentos continua mostrando apenas abertos/em andamento.
 
 Testes: `node --test tests/atendimentos.test.mjs tests/atendimentoModal.test.mjs tests/atendimentoHistoryTab.test.mjs tests/atendimentos.sql.test.mjs`.
@@ -531,6 +547,37 @@ Testes de validacao/API: `node --test tests/faturamentoRepasses.test.mjs tests/i
 O teste transacional em [tests/faturamentoRepasses.sql.test.mjs](tests/faturamentoRepasses.sql.test.mjs)
 usa PostgreSQL isolado via PGlite e requer `REPASSE_PGLITE_MODULE` com a URL do
 modulo PGlite instalado em um ambiente de testes.
+
+## Faturamento Visitor
+
+Rotina completa de faturamento mensal no menu `Faturamento Visitor`, com as telas Historico,
+Novo relatorio, Faturamento, Repasses, Fechamentos, Clientes e Modelos. E independente da
+`Central de Servicos > Faturamento`: os dados das duas rotinas nao se misturam.
+
+1. Execute [scripts/supabase-faturamento-mensal.sql](scripts/supabase-faturamento-mensal.sql)
+   no SQL Editor do Supabase **antes** de atualizar a API. Pode ser repetido sem apagar dados.
+2. Rode `npm install` (a rotina usa `html2canvas` para gerar os PDFs).
+3. Atualize a API e o frontend.
+4. Cadastre em `faturamento_mensal_documentos`, colecao `config`, os documentos `empresa` (`rodapeNota`: dados de
+   pagamento da nota) e `fechamento` (`taxa` e `socios` com `nome` e `pct`). Ficam no banco porque o codigo e publico.
+5. Libere o menu `Faturamento Visitor` em `Usuarios e Acessos`. Ele mostra margem e repasses
+   dos socios: libere apenas para quem deve ver esses valores.
+
+Regras principais:
+- Relatorio por hora (com rateio entre empresas), contrato de sustentacao (agenda e saldo de dias)
+  ou contrato mensal por O.S. (backlog e texto longo), conforme o modelo do cliente.
+- Fechamento do mes M: contratos emitidos em M, avulsos emitidos em M-1 e repasses dos socios
+  da competencia M-1. Impostos e percentuais sao editaveis.
+- Mes fechado fica so para consulta; continuam liberados previsao, pagamento, situacao e baixa
+  de repasses. A API aplica a mesma trava. Reabrir o fechamento libera as alteracoes.
+- Alteracoes de outra pessoa aparecem em ate 20 segundos.
+
+Arquivos: `src/faturamento/` (telas, estilos, folha A4 e acesso a API),
+`src/components/FaturamentoVisitorTool.tsx` e `lib/faturamentoMensal.mjs` (regras e rotas).
+Os estilos ficam em um Shadow DOM e nao afetam as demais rotinas.
+
+Testes: `node --test tests/faturamentoMensal.test.mjs tests/faturamentoMensal.sql.test.mjs`.
+O teste SQL requer `REPASSE_PGLITE_MODULE`, como os demais.
 
 ## Central de Clientes
 

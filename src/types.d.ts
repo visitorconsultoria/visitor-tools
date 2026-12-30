@@ -33,6 +33,7 @@ export type AllowedMenu =
   | 'central-servicos-faturamento'
   | 'central-servicos-pagamentos'
   | 'central-servicos-controle-horas'
+  | 'faturamento-visitor'
   | 'ticket-hub'
   | 'propostas'
   | 'rubricas-validacao'

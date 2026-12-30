@@ -10,6 +10,7 @@ export type AllowedMenu =
   | 'digte-demands'
   | 'customer-hub'
   | 'central-servicos'
+  | 'faturamento-visitor'
   | 'ticket-hub'
   | 'propostas'
   | 'rubricas-validacao'

@@ -1,0 +1,85 @@
+/* Folha A4 do relatório e do fechamento — sempre clara, é um documento impresso. */
+.sheet{width:794px;min-height:1123px;background:#fff;color:#272b29;font-family:"Montserrat",Arial,sans-serif;font-size:11px;font-weight:400;letter-spacing:normal;line-height:1.4;padding:44px 56px 30px;display:flex;flex-direction:column;position:relative;box-sizing:border-box}
+.sheet *{box-sizing:border-box}
+.sh-head{display:flex;align-items:center;gap:28px;margin-bottom:22px}
+.sh-head img{width:118px;height:auto}
+.sh-head h1{flex:1;margin:0;font-family:"Bebas Neue",Arial,sans-serif;font-weight:400;font-size:34px;letter-spacing:.03em;color:#013c2b;text-align:center;line-height:1}
+.sh-info{width:100%;border-collapse:collapse;font-size:12px}
+.sh-info td{border:1.5px solid #013c2b;padding:3px 6px}
+.sh-info td:first-child{width:60%}
+.sh-info b{font-weight:700}
+.sh-h2{font-family:"Bebas Neue",Arial,sans-serif;font-weight:400;font-size:21px;letter-spacing:.04em;color:#013c2b;margin:26px 0 8px 34px;line-height:1}
+.sh-h2.sub{margin-top:18px;font-size:19px}
+.sh-tbl+.sh-h2.sub{margin-top:24px}
+.sh-tbl{width:100%;border-collapse:collapse;font-size:8.6px}
+.sh-tbl th{background:#013c2b;color:#fff;font-weight:700;padding:3px 5px;text-transform:uppercase;letter-spacing:.03em;border:1px solid #013c2b}
+.sh-tbl td{border:1px solid #272b29;padding:2px 5px;text-transform:uppercase;vertical-align:top}
+.sh-tbl td.c{text-align:center;white-space:nowrap}
+.sh-tbl td.r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sh-tbl tr.tot td{background:#5eb990;color:#fff;font-weight:700;padding:9px 5px;font-size:9.5px;border-color:#013c2b}
+.sh-tbl tr.tot td.lab{text-align:center;letter-spacing:.06em}
+.sh-tbl tr.tot td.box{background:#013c2b;text-align:center}
+.sh-tbl tr.tot td.box.r{text-align:right}
+.sh-obs{border:1.5px dashed #013c2b;background:#f2f2f2;padding:12px 10px;font-size:10px;line-height:1.5;white-space:pre-wrap;margin:0}
+.sh-obs b{font-weight:700}
+.sh-spacer{flex:1;min-height:30px}
+.sh-foot{text-align:center;font-size:9.5px;line-height:1.7;padding-top:14px}
+.sh-foot .co{font-weight:700;letter-spacing:.02em}
+.sh-foot b{font-weight:700}
+.sh-foot .bar{height:6px;background:linear-gradient(90deg,#013c2b 0 70%,#5eb990 70% 100%);margin-top:12px;border-radius:1px}
+.sh-info3{width:100%;border-collapse:collapse;font-size:12px}
+.sh-info3 td{border:1.5px solid #013c2b;padding:3px 6px;vertical-align:top}
+.sh-info3 b{font-weight:700}
+.sh-intro{font-size:9.5px;margin:0 0 0 34px;white-space:pre-wrap;line-height:1.5}
+.sh-intro b{font-weight:700}
+.sh-tbl.sust td{padding:6px 6px;vertical-align:middle}
+.sh-tbl.sust td.at{text-transform:uppercase;font-size:8.2px;line-height:1.55}
+.sh-saldo{width:72%;margin:0 auto;border-collapse:collapse;font-size:8.6px}
+.sh-saldo th{background:#013c2b;color:#fff;padding:4px 6px;text-transform:uppercase;font-weight:700}
+.sh-saldo td{border-bottom:1px solid #d0d6d3;padding:4px 6px;text-transform:uppercase}
+.sh-saldo td.n{text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.sh-saldo tr.tot td{background:#dedede;font-weight:700}
+.sh-saldo tr.ant td{background:#dedede;text-align:center;font-weight:700}
+.sh-saldo tr.leg td{background:#5eb990;color:#013c2b;text-transform:none;font-size:8px;line-height:1.4}
+.sh-tbl.sem td{padding:6px;vertical-align:middle;text-transform:none}
+.sh-tbl.sem td.c{text-transform:uppercase}
+.sh-tbl.sem .ds b{display:block;text-transform:uppercase;font-size:9px}
+.sh-tbl.sem .ds small{font-size:7.6px;color:#4a504d}
+.sh-tbl.bk{font-size:8.6px}
+.sh-texto{font-size:8.8px;line-height:1.5;margin:14px 0 0;color:#272b29}
+.sh-texto .tl-n{display:flex;gap:8px;font-weight:700;margin-top:6px}
+.sh-texto .tl-n span:first-child{min-width:16px}
+.sh-texto .tl-p{margin:0 0 0 24px}
+.sh-texto .tl-h{margin:3px 0 0 24px;font-weight:700}
+.sh-texto ul{margin:1px 0 1px 38px;padding:0}
+.sh-texto li{margin:0}
+.sh-texto b{font-weight:700}
+.sh-tbl.bk td{text-transform:none;padding:3px 5px}
+.sh-tbl.bk td.c{text-transform:none}
+.sh-empty td{color:#8a918d;text-align:center;font-style:italic;text-transform:none;padding:8px}
+
+.fe-pdf{width:794px;background:#fff;color:#1d2420;font-family:"Montserrat",Arial,sans-serif;font-size:11px;font-weight:400;letter-spacing:normal;line-height:1.4;padding:34px 40px;box-sizing:border-box}
+.fe-pdf .hd{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #0b4a35;padding-bottom:12px;margin-bottom:14px}
+.fe-pdf .hd img{height:38px}
+.fe-pdf h1{font-family:"Bebas Neue",Arial,sans-serif;font-weight:400;font-size:30px;letter-spacing:.03em;margin:0;color:#0b4a35;line-height:1}
+.fe-pdf .st{display:inline-block;padding:4px 10px;border-radius:4px;font-weight:700;font-size:12px;letter-spacing:.06em}
+.fe-pdf .st.rascunho{background:#fff3d6;color:#7a5200;border:1px solid #e5c56f}
+.fe-pdf .st.fechado{background:#d9edea;color:#0b4a35;border:1px solid #8cc5b5}
+.fe-pdf .sub{color:#5b6660;font-size:10px;margin-top:4px}
+.fe-pdf h2{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#0b4a35;margin:16px 0 6px;border-bottom:1px solid #d7dedb;padding-bottom:3px}
+.fe-pdf table{width:100%;border-collapse:collapse}
+.fe-pdf th{text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.04em;color:#5b6660;padding:4px 5px;border-bottom:1px solid #c9d2ce}
+.fe-pdf td{padding:4px 5px;border-bottom:1px solid #edf0ef;vertical-align:top}
+.fe-pdf .n{text-align:right;white-space:nowrap}
+.fe-pdf tfoot td,.fe-pdf tr.tot td{font-weight:700;border-top:1px solid #c9d2ce;border-bottom:0}
+.fe-pdf tr.grp td{background:#f2f5f4;font-weight:700}
+.fe-pdf tr.grp td span{font-weight:400;color:#5b6660;margin-left:8px}
+.fe-pdf td:nth-child(2){white-space:nowrap}
+.fe-pdf .neg{color:#a12121}
+.fe-pdf .kp{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.fe-pdf .kp div{border:1px solid #d7dedb;border-radius:6px;padding:7px 9px}
+.fe-pdf .kp span{display:block;font-size:8.5px;text-transform:uppercase;letter-spacing:.04em;color:#5b6660}
+.fe-pdf .kp b{font-size:14px}
+.fe-pdf .kp .dest{background:#0b4a35;color:#fff;border-color:#0b4a35}.fe-pdf .kp .dest span{color:#cfe5dd}
+.fe-pdf .hint{color:#5b6660;font-size:9px}
+.fe-pdf .ft{margin-top:18px;padding-top:8px;border-top:1px solid #d7dedb;color:#5b6660;font-size:9px;display:flex;justify-content:space-between}

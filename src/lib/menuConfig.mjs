@@ -27,6 +27,7 @@ export const MENU_DEFINITIONS = Object.freeze([
   { key: 'central-servicos-faturamento', label: 'Serviços - Faturamento', assignable: true },
   { key: 'central-servicos-pagamentos', label: 'Serviços - Pagamentos', assignable: true },
   { key: 'central-servicos-controle-horas', label: 'Serviços - Controle de Banco de Horas', assignable: true },
+  { key: 'faturamento-visitor', label: 'Faturamento Visitor', assignable: true },
   { key: 'ticket-hub', label: 'Central de Chamados', assignable: true },
   { key: 'propostas', label: 'Propostas Comerciais', assignable: true },
   { key: 'rubricas-validacao', label: 'Validação de Rubricas', assignable: true },

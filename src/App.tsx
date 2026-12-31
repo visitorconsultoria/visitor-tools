@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import './App.css'
-import visitorLogo from './assets/visitor-logo-escura.png'
-import topbarLogo from './assets/visitor-logo-topo.png'
+import visitorLogo from './assets/visitor-logo-login.svg'
+import topbarLogo from './assets/visitor-logo-topo.svg'
 import mascoteInicio from './assets/mascote-inicio.png'
 import { apiUrl } from './lib/api'
 import { getAuthToken, SESSAO_EXPIRADA, setAuthToken } from './lib/authSession'
@@ -781,11 +781,9 @@ function App() {
     return (
       <main className="login-screen">
         <section className="login-card" aria-label="Tela de login">
-          <img src={visitorLogo} alt="Visitor Tools" className="login-card__logo" />
+          <img src={visitorLogo} alt="Visitor Consultoria" className="login-card__logo" />
           <h1>Acesso ao Visitor Tools</h1>
-          <p className="muted">
-            Faça login para acessar a aplicação.
-          </p>
+          <p className="login-card__subtitle">Entre com seu usuário e senha.</p>
 
           <form onSubmit={handleLogin} className="login-form">
             <label>

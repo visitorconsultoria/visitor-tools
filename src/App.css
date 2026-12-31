@@ -120,31 +120,41 @@
   background: var(--bg-surface);
   border: 1px solid var(--line-soft);
   border-radius: var(--radius-lg);
-  padding: 1.7rem 1.5rem;
+  padding: 2.25rem 2rem 2rem;
   box-shadow: var(--shadow-card);
 }
 
 .login-card h1 {
-  margin: 0.25rem 0 0.4rem;
+  margin: 0;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line-soft);
+  text-align: center;
   font-family: var(--f-display);
   font-size: 2rem;
   font-weight: 400;
   letter-spacing: 0.02em;
-  line-height: 1;
-  color: var(--ink-primary);
+  line-height: 1.1;
+  color: var(--green-900);
+}
+
+.login-card__subtitle {
+  margin: 0.35rem 0 0;
+  text-align: center;
+  font-size: 0.92rem;
+  color: var(--ink-muted, #5b6b64);
 }
 
 .login-card__logo {
   display: block;
-  width: clamp(155px, 42vw, 220px);
+  width: clamp(155px, 42vw, 210px);
   max-width: 100%;
   height: auto;
   object-fit: contain;
-  margin: 0 auto 0.7rem;
+  margin: 0 auto 1.6rem;
 }
 
 .login-form {
-  margin-top: 1rem;
+  margin-top: 1.5rem;
   display: grid;
   gap: 0.85rem;
 }

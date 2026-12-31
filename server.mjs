@@ -2153,6 +2153,10 @@ function normalizeCustomerClientRow(row) {
     organizations: String(row.organizations ?? ''),
     dataInicio: row.data_inicio ? String(row.data_inicio) : '',
     fonte: normalizeCustomerClientFonte(row.fonte),
+    nomeRelatorio: String(row.nome_relatorio ?? ''),
+    sigla: String(row.sigla ?? ''),
+    contato: String(row.contato ?? ''),
+    emailContato: String(row.email_contato ?? ''),
   }
 }
 
@@ -2284,6 +2288,11 @@ function parseCustomerClientPayload(payload) {
     organizations: organizations.join(','),
     data_inicio: normalizeDateInput(String(payload.dataInicio ?? '')) || null,
     fonte: normalizeCustomerClientFonte(payload.fonte),
+    // campos do cadastro do Faturamento; quem não os envia não os apaga
+    ...(payload.nomeRelatorio === undefined ? {} : { nome_relatorio: String(payload.nomeRelatorio).trim() }),
+    ...(payload.sigla === undefined ? {} : { sigla: String(payload.sigla).trim() }),
+    ...(payload.contato === undefined ? {} : { contato: String(payload.contato).trim() }),
+    ...(payload.emailContato === undefined ? {} : { email_contato: String(payload.emailContato).trim() }),
   }
 }
 
@@ -2424,13 +2433,14 @@ async function listCustomerClients() {
   const { client, customerClientsTable } = getSupabaseClient()
   const { data: rows, error } = await client
     .from(customerClientsTable)
-    .select('id, nome, cnpj, segmento, cidade, status, organizations, data_inicio, fonte, created_at')
+    .select('id, nome, cnpj, segmento, cidade, status, organizations, data_inicio, fonte, nome_relatorio, sigla, contato, email_contato, created_at')
     .order('nome', { ascending: true })
 
   if (error) throw new Error(error.message)
   return (rows || []).map(normalizeCustomerClientRow)
 }
 
+// O banco mantém este cadastro igual ao do Faturamento Visitor (scripts/supabase-clientes-unificados.sql).
 async function createCustomerClient(payload) {
   const parsed = parseCustomerClientPayload(payload)
   validateCustomerClientPayload(parsed)
@@ -2439,7 +2449,7 @@ async function createCustomerClient(payload) {
   const { data: row, error } = await client
     .from(customerClientsTable)
     .insert(parsed)
-    .select('id, nome, cnpj, segmento, cidade, status, organizations, data_inicio, fonte')
+    .select('id, nome, cnpj, segmento, cidade, status, organizations, data_inicio, fonte, nome_relatorio, sigla, contato, email_contato')
     .single()
 
   if (error) throw new Error(error.message)
@@ -2455,7 +2465,7 @@ async function updateCustomerClient(id, payload) {
     .from(customerClientsTable)
     .update(parsed)
     .eq('id', id)
-    .select('id, nome, cnpj, segmento, cidade, status, organizations, data_inicio, fonte')
+    .select('id, nome, cnpj, segmento, cidade, status, organizations, data_inicio, fonte, nome_relatorio, sigla, contato, email_contato')
     .single()
 
   if (error) throw new Error(error.message)
@@ -4557,7 +4567,7 @@ app.get('/api/customer-hub/status-report', async (req, res) => {
 
       const { data: clientRow, error: clientError } = await client
         .from(customerClientsTable)
-        .select('id, nome, cnpj, segmento, cidade, status, organizations, data_inicio, fonte, created_at')
+        .select('id, nome, cnpj, segmento, cidade, status, organizations, data_inicio, fonte, nome_relatorio, sigla, contato, email_contato, created_at')
         .eq('id', clientId)
         .maybeSingle()
 

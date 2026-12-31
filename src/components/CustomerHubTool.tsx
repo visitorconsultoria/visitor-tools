@@ -51,6 +51,10 @@ type Cliente = {
   organizations: string
   dataInicio: string
   fonte: ClienteFonte
+  nomeRelatorio: string
+  sigla: string
+  contato: string
+  emailContato: string
 }
 
 type Contato = {
@@ -481,6 +485,10 @@ function mapCliente(r: Record<string, unknown>): Cliente {
     organizations: String(r.organizations ?? ''),
     dataInicio: String(r.dataInicio ?? ''),
     fonte: (r.fonte as ClienteFonte) ?? 'interno',
+    nomeRelatorio: String(r.nomeRelatorio ?? ''),
+    sigla: String(r.sigla ?? ''),
+    contato: String(r.contato ?? ''),
+    emailContato: String(r.emailContato ?? ''),
   }
 }
 
@@ -1489,7 +1497,7 @@ export default function CustomerHubTool({
   }
 
   const handleDeleteCliente = async (id: string) => {
-    if (!await confirmAction('Excluir este cliente e todos os registros vinculados?')) return
+    if (!await confirmAction('Excluir este cliente da Central e do Faturamento? Só é possível se ele não tiver registros vinculados.')) return
     try {
       const res = await fetch(apiUrl(`/api/customer-hub/clients/${id}`), { method: 'DELETE' })
       if (!res.ok) { const b = await res.json(); throw new Error(b.error ?? `HTTP ${res.status}`) }
@@ -1902,6 +1910,9 @@ export default function CustomerHubTool({
 
     const haystack = [
       c.nome,
+      c.nomeRelatorio,
+      c.sigla,
+      c.contato,
       c.cnpj,
       c.segmento,
       c.cidade,
@@ -2056,8 +2067,16 @@ export default function CustomerHubTool({
             </div>
             <form className="estimativas-form" onSubmit={(e) => { e.preventDefault(); void handleSaveCliente() }}>
               <label className="estimativas-form__full">
-                Nome da Empresa *
+                Razão Social *
                 <input value={d.nome ?? ''} onChange={(e) => setClienteModal((m) => ({ ...m, data: { ...m.data, nome: e.target.value } }))} />
+              </label>
+              <label>
+                Nome no relatório
+                <input value={d.nomeRelatorio ?? ''} placeholder="Ex.: CARDIOS SISTEMAS" onChange={(e) => setClienteModal((m) => ({ ...m, data: { ...m.data, nomeRelatorio: e.target.value } }))} />
+              </label>
+              <label>
+                Sigla (nome do arquivo)
+                <input value={d.sigla ?? ''} placeholder="CARDIOS" onChange={(e) => setClienteModal((m) => ({ ...m, data: { ...m.data, sigla: e.target.value } }))} />
               </label>
               <label>
                 CNPJ
@@ -2076,6 +2095,14 @@ export default function CustomerHubTool({
               <label>
                 Localização
                 <input value={d.cidade ?? ''} placeholder="Cidade, Estado" onChange={(e) => setClienteModal((m) => ({ ...m, data: { ...m.data, cidade: e.target.value } }))} />
+              </label>
+              <label>
+                Contato
+                <input value={d.contato ?? ''} placeholder="Nome do contato do faturamento" onChange={(e) => setClienteModal((m) => ({ ...m, data: { ...m.data, contato: e.target.value } }))} />
+              </label>
+              <label>
+                E-mail do contato
+                <input type="email" value={d.emailContato ?? ''} placeholder="nome@cliente.com.br" onChange={(e) => setClienteModal((m) => ({ ...m, data: { ...m.data, emailContato: e.target.value } }))} />
               </label>
               <label>
                 Data de Início
@@ -2391,7 +2418,7 @@ export default function CustomerHubTool({
           <div className="ch-section-header">
             <div>
               <h2>Clientes</h2>
-              <p className="muted">Gerencie os clientes</p>
+              <p className="muted">Mesmo cadastro do Faturamento Visitor: o que mudar aqui muda lá, e vice-versa</p>
             </div>
             <button type="button" className="button-primary" onClick={() => setClienteModal({ open: true, data: { status: 'Ativo', fonte: 'interno', organizations: '' } })}>
               + Novo Cliente
@@ -2406,7 +2433,7 @@ export default function CustomerHubTool({
                 type="search"
                 value={clienteSearch}
                 onChange={(e) => setClienteSearch(e.target.value)}
-                placeholder="Buscar por nome, CNPJ, segmento, cidade, fonte ou organização..."
+                placeholder="Buscar por nome, sigla, contato, CNPJ, segmento, cidade, fonte ou organização..."
                 aria-label="Buscar cliente"
               />
             </label>
@@ -2427,7 +2454,10 @@ export default function CustomerHubTool({
               <tbody>
                 {filteredClientes.map((c) => (
                   <tr key={c.id}>
-                    <td>{c.nome}</td>
+                    <td>
+                      {c.nome}
+                      {c.nomeRelatorio && c.nomeRelatorio !== c.nome && <small className="muted" style={{ display: 'block' }}>{c.nomeRelatorio}</small>}
+                    </td>
                     <td>{formatCnpj(c.cnpj, true)}</td>
                     <td>{c.segmento}</td>
                     <td>{c.cidade}</td>

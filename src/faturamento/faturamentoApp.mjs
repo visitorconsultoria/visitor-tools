@@ -1566,7 +1566,7 @@ $("#cli-form").addEventListener("submit",async e=>{
 $("#btn-cli-rel").addEventListener("click",()=>{ const c=clientes[editCliId]; if(!c) return; openEditor(blankReport(c)); show("editor"); });
 $("#btn-cli-del").addEventListener("click",async e=>{
   const b=e.currentTarget; if(!editCliId) return;
-  if(!confirmar2(b,"Confirmar exclusão (os relatórios ficam)","Excluir")) return; b.dataset.confirm=""; b.textContent="Excluir";
+  if(!confirmar2(b,"Confirmar exclusão","Excluir")) return; b.dataset.confirm=""; b.textContent="Excluir";
   try{ await db.doc("clientes/"+editCliId).delete(); toast("Cliente excluído"); editCliente(null); }catch(err){ toast(erroMsg(err,"Não foi possível excluir.")); }
 });
 

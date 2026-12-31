@@ -297,7 +297,7 @@ export const TEMPLATE = `<main>
           <div class="field"><label for="c-cnpj">CNPJ</label><input id="c-cnpj" inputmode="numeric" placeholder="00.000.000/0000-00"></div>
           <div class="field"><label for="c-segmento">Segmento</label><input id="c-segmento" list="segmentos" placeholder="Tecnologia"></div>
           <div class="field"><label for="c-cidade">Cidade / UF</label><input id="c-cidade" placeholder="São Paulo - SP"></div>
-          <div class="field"><label for="c-fonte">Fonte</label><select id="c-fonte"><option>Interno</option><option>Totvs</option></select></div>
+          <div class="field"><label for="c-fonte">Fonte</label><select id="c-fonte"><option>Interno</option><option>Totvs</option><option>Outros</option></select></div>
           <div class="field"><label for="c-ativo">Status</label><select id="c-ativo"><option value="1">Ativo</option><option value="0">Inativo</option></select></div>
           <div class="field"><label for="c-contato">Contato</label><input id="c-contato"></div>
           <div class="field"><label for="c-emailcontato">E-mail do contato</label><input id="c-emailcontato" type="email" placeholder="nome@cliente.com.br"></div>

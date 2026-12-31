@@ -558,6 +558,9 @@ Novo relatorio, Faturamento, Repasses, Fechamentos, Clientes e Modelos. E indepe
    no SQL Editor do Supabase **antes** de atualizar a API. Pode ser repetido sem apagar dados.
 2. Rode `npm install` (a rotina usa `html2canvas` para gerar os PDFs).
 3. Atualize a API e o frontend.
+   Execute tambem [scripts/supabase-clientes-unificados.sql](scripts/supabase-clientes-unificados.sql), antes da API:
+   ele une o cadastro de clientes do Faturamento e o da Central de Clientes. O do Faturamento e a base; o banco
+   mantem os dois iguais, troca a razao social nos registros da Central de Servicos e impede excluir cliente com vinculos.
 4. Cadastre em `faturamento_mensal_documentos`, colecao `config`, os documentos `empresa` (`rodapeNota`: dados de
    pagamento da nota) e `fechamento` (`taxa` e `socios` com `nome` e `pct`). Ficam no banco porque o codigo e publico.
 5. Libere o menu `Faturamento Visitor` em `Usuarios e Acessos`. Ele mostra margem e repasses
